@@ -95,7 +95,9 @@ terraform plan -var-file=example.tfvars
 
 Vérifié sur un poste Linux (WSL), Python 3.10 et Node.js 22 : l'installation, les 68 tests, le linter, la construction de l'interface, le chargement du jeu de démonstration, la vérification et le rejeu en ligne de commande et dans le navigateur, le chargement des taux réels depuis le site de la BCE.
 
-Écrit mais pas exécuté : l'image Docker et `docker compose`, le fonctionnement avec PostgreSQL, la configuration Terraform (ni `validate` ni `apply`), le pipeline Azure DevOps. Le workflow GitHub Actions exécutera `terraform validate` et la construction de l'image au premier push.
+Vérifié par le workflow GitHub Actions : les tests sur Python 3.10 et 3.12, l'essai de rejeu sur une base neuve, `terraform fmt` et `terraform validate`, la construction de l'image Docker.
+
+Écrit mais pas exécuté : le démarrage du conteneur et `docker compose`, le fonctionnement avec PostgreSQL, `terraform apply` sur un abonnement Azure, le pipeline Azure DevOps.
 
 ## Limites
 
