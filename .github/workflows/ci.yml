@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e "backend[dev]"
+      - run: ruff check .
+        working-directory: backend
+      - run: pytest -q
+        working-directory: backend
+      - name: Essai de rejeu sur une base neuve
+        working-directory: backend
+        env:
+          FXHEDGE_DATABASE_URL: sqlite:///${{ runner.temp }}/rejeu.db
+        run: |
+          python -m fxhedge.cli seed
+          python -m fxhedge.cli verify
+          python -m fxhedge.cli replay
+
+  interface:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: frontend
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.5
+      - working-directory: infrastructure/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+
+  image:
+    runs-on: ubuntu-latest
+    needs: [backend, interface]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t fxhedge:ci .

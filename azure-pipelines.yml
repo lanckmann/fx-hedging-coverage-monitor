@@ -1,0 +1,95 @@
+# Pipeline Azure DevOps. Les trois premières étapes tournent sur chaque branche ;
+# la publication de l'image ne tourne que sur main.
+trigger:
+  branches:
+    include: [main]
+pr:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  imageName: fxhedge
+
+stages:
+  - stage: Verification
+    displayName: Vérification
+    jobs:
+      - job: Backend
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.12"
+          - script: pip install -e "backend[dev]"
+            displayName: Installer
+          - script: ruff check .
+            workingDirectory: backend
+            displayName: Style
+          - script: pytest -q --junitxml=$(Build.ArtifactStagingDirectory)/tests.xml
+            workingDirectory: backend
+            displayName: Tests
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFiles: $(Build.ArtifactStagingDirectory)/tests.xml
+
+      - job: Interface
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: "22.x"
+          - script: npm ci --no-audit --no-fund && npm run build
+            workingDirectory: frontend
+            displayName: Types et construction
+
+      - job: Infrastructure
+        steps:
+          - task: TerraformInstaller@1
+            inputs:
+              terraformVersion: "1.9.5"
+          - script: |
+              terraform fmt -check -recursive
+              terraform init -backend=false
+              terraform validate
+            workingDirectory: infrastructure/terraform
+            displayName: Format et validation Terraform
+
+  - stage: Rejeu
+    displayName: Essai de rejeu
+    dependsOn: Verification
+    jobs:
+      - job: Rejeu
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "3.12"
+          - script: pip install -e backend
+            displayName: Installer
+          # Charge le jeu de démonstration dans une base neuve, puis vérifie que la chaîne
+          # est intacte et que rejouer le journal redonne exactement le même état.
+          - script: |
+              python -m fxhedge.cli seed
+              python -m fxhedge.cli verify
+              python -m fxhedge.cli replay
+            workingDirectory: backend
+            env:
+              FXHEDGE_DATABASE_URL: sqlite:///$(Agent.TempDirectory)/rejeu.db
+            displayName: Charger, vérifier, rejouer
+
+  - stage: Image
+    displayName: Image de conteneur
+    dependsOn: Rejeu
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: Publier
+        steps:
+          # « registre-conteneurs » est le nom d'une connexion de service à créer dans le projet.
+          - task: Docker@2
+            inputs:
+              containerRegistry: registre-conteneurs
+              repository: $(imageName)
+              command: buildAndPush
+              tags: |
+                $(Build.SourceVersion)

@@ -1,0 +1,27 @@
+# Application + PostgreSQL. Le mot de passe ci-dessous ne sert qu'à ce poste de développement.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: fxhedge
+      POSTGRES_USER: fxhedge
+      POSTGRES_PASSWORD: local-dev-only
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fxhedge"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    environment:
+      FXHEDGE_DATABASE_URL: postgresql+psycopg://fxhedge:local-dev-only@db:5432/fxhedge
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:
